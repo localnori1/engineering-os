@@ -16,5 +16,9 @@
 - Apply the [security baseline](../../engineering-review/references/security-baseline.md)
   for any feature touching sign-in, permissions, user data, payments, uploads,
   or secrets, and test the permission and tenant-isolation paths.
+- Apply the controls in force from `PROJECT.md`. If missing, or the change
+  introduces a new trait (first payment, public API, outside service calls, new
+  person with access, sensitive data), derive the affected controls and update
+  that line.
 - Treat schema, contract, authorization, migration, and environment changes as
   impact multipliers requiring broader review.

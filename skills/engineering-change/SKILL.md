@@ -26,8 +26,8 @@ Read only the matching reference:
    Search for reuse. Analyze downstream effects and choose the smallest durable
    solution. Explain a material flaw in the requested approach before proceeding.
 4. Plan in proportion to risk. Create a branch only when appropriate and safe.
-5. Implement with relevant error, permission, state, recovery, and observability
-   behavior.
+5. Implement with relevant [error](../system-design/references/scalability-and-reliability.md#error-handling),
+   permission, state, recovery, and observability behavior.
 6. Run the smallest verification ladder that can establish correctness. Record
    exact commands and results; never imply an unrun check passed.
 7. Review requirements, regressions, architecture, security, tests,

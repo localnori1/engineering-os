@@ -30,9 +30,24 @@ apply, but state why for high-impact paths.
   use transactions, optimistic locking, or constraints rather than hope.
 - Prevent deadlock and head-of-line blocking; keep locks short and ordered.
 
+## Error handling
+
+Applies to any code that can fail.
+
+- Never swallow errors: every catch handles, retries, or rethrows with context.
+  An empty catch or an ignored promise or result is a defect.
+- Reject bad input at the edge, before work starts.
+- Errors carry identifiers of the operation and record, never secrets or
+  personal data.
+- Distinguish error kinds (invalid, not found, unauthorized, conflict,
+  transient or timeout) and retry only transient ones.
+- Release files, locks, and connections on every path (`finally`, `with`,
+  `using`, `defer`).
+
 ## Failure behavior
 
-- Timeouts on every external call; bounded retries with exponential backoff and
+- A timeout on every external call, chosen per call from the caller's latency
+  budget and the dependency's normal latency (not one universal number); bounded retries with exponential backoff and
   jitter; circuit breakers or load shedding to prevent retry storms.
 - Backpressure and bounded queues/pools; no unbounded memory, threads, or
   connections. Define behavior at capacity (reject, degrade, queue).
@@ -45,6 +60,6 @@ apply, but state why for high-impact paths.
 
 - Define SLIs/SLOs for critical flows, metrics (latency, errors, saturation,
   queue depth), structured logs without secrets, traces across hops, and alerts
-  tied to user impact.
+  on error rates and user impact, not on every single error.
 - Support safe rollout: feature flags, canary, rollback, and capacity headroom.
 - Backups, restore tests, RPO/RTO where data loss or downtime is costly.
