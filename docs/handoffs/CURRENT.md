@@ -7,7 +7,7 @@ updated: 2026-12-02T00:00:00Z
 
 ## Objective
 
-v1.2.0: make the Engineering OS the technical partner for a non-technical product owner, with system-design depth, scale decisions at project start, owner-readable reviews, account ownership, operations, success measures, and compliance awareness.
+v1.5.0 (released): fill security, error-handling, secrets, header, and testing gaps, and have the OS choose conditional practices from each project's recorded facts (`Controls in force`). Earlier releases made the OS the technical partner for a non-technical product owner (v1.2.0 onward).
 
 ## Completed
 
@@ -24,7 +24,7 @@ v1.2.0: make the Engineering OS the technical partner for a non-technical produc
 - Git on `main` with pre-commit hook; pushed to public template repo `localnori1/engineering-os` (history uses the GitHub no-reply email).
 - v1.3.0: AI usage budget rule and `PROJECT.md` field; `os-feedback` lessons plus `eos.py feedback`; `eos.py update` (clean-Git, reviewable, never touches project state); Claude Code Stop-hook review gate (`runtimes/claude/hooks/review_gate.py`, linked via `.claude/settings.json`, fails open).
 - v1.4.0: browser/device support target question at project setup; platform-first UI rule; external guidance tool policy in `AGENTS.md`; legacy-pattern audit (`engineering-review/references/legacy-audit.md`); four more eval cases (18 total) and `eval_os.py --baseline` with-OS vs without-OS comparison; scorer reports wrongly typed result fields instead of crashing. Live baseline runs not yet done.
-- v1.5.0: security baseline gains secrets-in-URL, mass assignment, SSRF, path traversal, CSRF, and an explicit header set; error-handling section in `system-design`; test types chosen by project trait (`testing.md`); `Controls in force` line in `PROJECT.md` derived from the scale profile, applied in features and checked in review; eval case `controls-follow-project-traits` (19 total).
+- v1.5.0: security baseline gains secrets-in-URL, mass assignment, SSRF, path traversal, CSRF, and an explicit header set; error-handling section in `system-design`; test types chosen by project trait (`testing.md`); `Controls in force` line in `PROJECT.md` derived from the scale profile, applied in features and checked in review; setup asks who has access; `AGENTS.md` fix-the-work rule (a failing check means fix the work; reviewer treats an unjustified weakened check as High); eval case `controls-follow-project-traits` (19 total). Merged to `main` via PR #1 (`d973efb`) after a three-round independent review; strict check, 29 tests, and 19/19 reference evals pass; `dist/engineering-os-v1.zip` rebuilt for 1.5.0.
 - Eval cases added: `design-for-scale`, `new-project-foundation`, `health-check`, `review-fix-loop`, `small-fix-stays-small`, `security-baseline-in-build` (14 total). Strict check, 25 tests, and reference evals pass; `dist/engineering-os-v1.zip` rebuilt.
 
 ## In progress
@@ -42,16 +42,19 @@ v1.2.0: make the Engineering OS the technical partner for a non-technical produc
 - Owner decision: no mandatory performance check on every feature; scale work is front-loaded at initialization.
 - Agents assume a non-technical owner unless `PROJECT.md` says otherwise.
 - All guidance is unproven against a live agent until acceptance runs happen.
+- Owner decision: tests and evals encode requirements; a check changes only when its requirement changed or it is shown wrong, with owner or reviewer agreement.
+- Existing projects get `Controls in force` and `People with access` only when an agent fills them on the next feature; `eos.py update` never edits `PROJECT.md`.
 
 ## Relevant files
 
 - `AGENTS.md`
 - `skills/system-design/`
 - `skills/operations/`
-- `skills/engineering-review/references/compliance.md`
+- `skills/engineering-review/references/compliance.md`, `security-baseline.md`, `testing.md`
+- `skills/system-design/references/scalability-and-reliability.md` (error handling)
 - `templates/services.md`, `templates/runbook.md`, `templates/glossary.md`
 - `evals/cases.json`
 
 ## Exact next step
 
-Owner reviews v1.2.0, then, when ready, runs the owner quick run in `docs/os/ACCEPTANCE.md` on a disposable project.
+When ready, the owner runs the quick run in `docs/os/ACCEPTANCE.md` on a disposable project, including the new `controls-follow-project-traits` case, and runs `eos.py update` in existing projects to pick up 1.5.0.
