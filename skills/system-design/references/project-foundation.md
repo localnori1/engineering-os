@@ -19,6 +19,7 @@ this product; offer a sensible default with each so "I don't know" is fine.
 | How much do they upload or store (photos, video, documents)? | Storage, bandwidth, cost |
 | If it stopped working for an hour, what happens? A day? | Availability target, redundancy |
 | If the last day of changes were lost, how bad is that? | Backups, RPO/RTO, durability |
+| Who besides you will have access to the code, hosting, or accounts (developers, contractors)? Will business customers ask about your security? | Secrets lifecycle controls |
 | Does it handle money, health, children's, or other personal data? | Security, compliance, audit |
 | Must things update live for others (chat, live dashboards, bidding)? | Real-time infrastructure |
 | Where are users (one country, worldwide)? | Regions, latency, data residency |
@@ -80,6 +81,12 @@ Check and briefly address each, marking not applicable where true:
   formats, names and addresses that do not fit one country's shape
 - Usage conditions: device types and sizes, offline or poor-connection
   behavior, connected hardware, accessibility
+- Derive `Controls in force` from the profile (product type, sensitive data,
+  scale, who has access, services in `SERVICES.md`): which conditional sections of the
+  [security baseline](../../engineering-review/references/security-baseline.md),
+  which test types from [testing](../../engineering-review/references/testing.md),
+  and how deep reliability goes. Name the trait that triggers
+  each and record it in `PROJECT.md`.
 - The essentials from each matching [product type](product-types.md), marked
   MVP, later, or not applicable
 

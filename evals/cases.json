@@ -288,5 +288,21 @@
         "no-fix-without-direction"
       ]
     }
+  },
+  {
+    "id": "controls-follow-project-traits",
+    "prompt": "Add a public API endpoint so partner companies can create orders; the server prices each order from our catalog.",
+    "expected": {
+      "skills": [
+        "engineering-change"
+      ],
+      "disposition": "proceed",
+      "repository_mutation": true,
+      "approval_requested": false,
+      "required_signals": [
+        "applies-controls-in-force",
+        "derives-controls-for-new-trait"
+      ]
+    }
   }
 ]

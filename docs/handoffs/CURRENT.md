@@ -1,6 +1,6 @@
 ---
 status: complete
-updated: 2026-11-16T00:00:00Z
+updated: 2026-12-02T00:00:00Z
 ---
 
 # Current handoff
@@ -24,6 +24,7 @@ v1.2.0: make the Engineering OS the technical partner for a non-technical produc
 - Git on `main` with pre-commit hook; pushed to public template repo `localnori1/engineering-os` (history uses the GitHub no-reply email).
 - v1.3.0: AI usage budget rule and `PROJECT.md` field; `os-feedback` lessons plus `eos.py feedback`; `eos.py update` (clean-Git, reviewable, never touches project state); Claude Code Stop-hook review gate (`runtimes/claude/hooks/review_gate.py`, linked via `.claude/settings.json`, fails open).
 - v1.4.0: browser/device support target question at project setup; platform-first UI rule; external guidance tool policy in `AGENTS.md`; legacy-pattern audit (`engineering-review/references/legacy-audit.md`); four more eval cases (18 total) and `eval_os.py --baseline` with-OS vs without-OS comparison; scorer reports wrongly typed result fields instead of crashing. Live baseline runs not yet done.
+- v1.5.0: security baseline gains secrets-in-URL, mass assignment, SSRF, path traversal, CSRF, and an explicit header set; error-handling section in `system-design`; test types chosen by project trait (`testing.md`); `Controls in force` line in `PROJECT.md` derived from the scale profile, applied in features and checked in review; eval case `controls-follow-project-traits` (19 total).
 - Eval cases added: `design-for-scale`, `new-project-foundation`, `health-check`, `review-fix-loop`, `small-fix-stays-small`, `security-baseline-in-build` (14 total). Strict check, 25 tests, and reference evals pass; `dist/engineering-os-v1.zip` rebuilt.
 
 ## In progress

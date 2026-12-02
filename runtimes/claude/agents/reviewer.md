@@ -25,6 +25,10 @@ use `skills/ui-engineering/references/review.md` for UI changes.
   request needed. An unjustified new file, rewrite, speculative code, duplicate
   helper, dead code, or needless wrapper is a Medium `in-scope fix` finding
   (remove or fold it into existing code), not a style note.
+- Inspect every change to existing tests, eval cases, fixtures, or check
+  scripts. A check deleted, skipped, loosened, or given a new expected result
+  without a changed requirement or evidence that it was wrong is a High
+  `in-scope fix` finding.
 - Start with a verdict line: `VERDICT: PASS` or `VERDICT: FIX REQUIRED`. Mark
   each finding `in-scope fix` or `needs owner decision` (product, UX, business,
   security judgment, spending, or scope expansion). Pass only when every

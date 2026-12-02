@@ -149,6 +149,12 @@ unit/component tests, integration tests, build, E2E, security checks, visual/UX
 review, human review. Compilation alone is not proof of correctness. Bug fixes
 should receive regression coverage when practical.
 
+Tests and checks encode the requirements, so a failing check means the work is
+wrong until shown otherwise: fix the work, not the check. Never delete, skip,
+loosen, or rewrite a check's expected result to get a pass. A check changes
+only when the requirement it encodes changed or the check itself is shown to be
+wrong; say which, with evidence, and get the owner's or reviewer's agreement.
+
 ## Work roles
 
 For non-trivial work, separate three roles so speed does not cost correctness.
