@@ -7,7 +7,7 @@ updated: 2026-12-11T00:00:00Z
 
 ## Objective
 
-v1.5.1 (in review, PR #2): make runtime adapters and hooks work on Windows without symlink privilege or `python3`. v1.5.0 (released): fill security, error-handling, secrets, header, and testing gaps, and have the OS choose conditional practices from each project's recorded facts (`Controls in force`). Earlier releases made the OS the technical partner for a non-technical product owner (v1.2.0 onward).
+v1.5.1 (released): make runtime adapters and hooks work on Windows without symlink privilege or `python3`. v1.5.0 (released): fill security, error-handling, secrets, header, and testing gaps, and have the OS choose conditional practices from each project's recorded facts (`Controls in force`). Earlier releases made the OS the technical partner for a non-technical product owner (v1.2.0 onward).
 
 ## Completed
 
@@ -25,12 +25,12 @@ v1.5.1 (in review, PR #2): make runtime adapters and hooks work on Windows witho
 - v1.3.0: AI usage budget rule and `PROJECT.md` field; `os-feedback` lessons plus `eos.py feedback`; `eos.py update` (clean-Git, reviewable, never touches project state); Claude Code Stop-hook review gate (`runtimes/claude/hooks/review_gate.py`, linked via `.claude/settings.json`, fails open).
 - v1.4.0: browser/device support target question at project setup; platform-first UI rule; external guidance tool policy in `AGENTS.md`; legacy-pattern audit (`engineering-review/references/legacy-audit.md`); four more eval cases (18 total) and `eval_os.py --baseline` with-OS vs without-OS comparison; scorer reports wrongly typed result fields instead of crashing. Live baseline runs not yet done.
 - v1.5.0: security baseline gains secrets-in-URL, mass assignment, SSRF, path traversal, CSRF, and an explicit header set; error-handling section in `system-design`; test types chosen by project trait (`testing.md`); `Controls in force` line in `PROJECT.md` derived from the scale profile, applied in features and checked in review; setup asks who has access; `AGENTS.md` fix-the-work rule (a failing check means fix the work; reviewer treats an unjustified weakened check as High); eval case `controls-follow-project-traits` (19 total). Merged to `main` via PR #1 (`d973efb`) after a three-round independent review; strict check, 29 tests, and 19/19 reference evals pass; `dist/engineering-os-v1.zip` rebuilt for 1.5.0.
-- v1.5.1: `eos.py adapters` replaces Git's symlink placeholders (Windows clones without Developer Mode) with junctions or a settings copy, only when the placeholder or tracked link targets the OS adapter exactly; marks tracked links skip-worktree and excludes junction contents via `info/exclude` (prefix-aware for nested projects, UTF-8 safe); `init` excludes junctions after `git init`; failed fallbacks restore the placeholder. Symlink-only tests skip where symlinks are unavailable; 40 tests. Three independent review rounds; round-3 fixes verified by tests only. CI passes on Linux. Not run on macOS or Python 3.9. Then, separately reviewed (PASS): the pre-commit hook and the Claude Stop-hook review gate use the first of `python3`, `python`, `py -3` that runs Python 3.9+ (Windows often has only `python` or the Microsoft Store stub, which silently disabled the gate); a project whose `.claude/settings.json` is a plain committed file does not receive hook fixes through `eos.py update`.
+- v1.5.1: `eos.py adapters` replaces Git's symlink placeholders (Windows clones without Developer Mode) with junctions or a settings copy, only when the placeholder or tracked link targets the OS adapter exactly; marks tracked links skip-worktree and excludes junction contents via `info/exclude` (prefix-aware for nested projects, UTF-8 safe); `init` excludes junctions after `git init`; failed fallbacks restore the placeholder. Symlink-only tests skip where symlinks are unavailable; 40 tests. Three independent review rounds; round-3 fixes verified by tests only. CI passes on Linux. Not run on macOS or Python 3.9. Then, separately reviewed (PASS): the pre-commit hook and the Claude Stop-hook review gate use the first of `python3`, `python`, `py -3` that runs Python 3.9+ (Windows often has only `python` or the Microsoft Store stub, which silently disabled the gate); a project whose `.claude/settings.json` is a plain committed file does not receive hook fixes through `eos.py update`. Merged to `main` via PR #2 (rebase, `26598b7`); `dist/engineering-os-v1.zip` rebuilt for 1.5.1.
 - Eval cases added: `design-for-scale`, `new-project-foundation`, `health-check`, `review-fix-loop`, `small-fix-stays-small`, `security-baseline-in-build` (14 total). Strict check, 25 tests, and reference evals pass; `dist/engineering-os-v1.zip` rebuilt.
 
 ## In progress
 
-- PR #2 (`fix/windows-adapters`) awaits owner review and merge.
+- None.
 
 ## Blockers and decisions needed
 
@@ -61,4 +61,4 @@ v1.5.1 (in review, PR #2): make runtime adapters and hooks work on Windows witho
 
 ## Exact next step
 
-Owner reviews and merges PR #2. Then, when ready, the owner runs the quick run in `docs/os/ACCEPTANCE.md` on a disposable project, including the new `controls-follow-project-traits` case, and runs `eos.py update` in existing projects to pick up 1.5.1.
+When ready, the owner runs the quick run in `docs/os/ACCEPTANCE.md` on a disposable project, including the new `controls-follow-project-traits` case, and runs `eos.py update` in existing projects to pick up 1.5.1.
