@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 from pathlib import Path
 
 
@@ -36,6 +37,19 @@ def git_commit_all(root):
         ["git", "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "init"],
         cwd=root, check=True,
     )
+
+
+def symlinks_supported():
+    # Windows refuses symlinks without Developer Mode or admin rights.
+    with tempfile.TemporaryDirectory() as temporary:
+        try:
+            (Path(temporary) / "link").symlink_to("target")
+        except OSError:
+            return False
+    return True
+
+
+NEEDS_SYMLINKS = unittest.skipUnless(symlinks_supported(), "symlinks unavailable on this machine")
 
 
 class EngineeringOsTests(unittest.TestCase):
@@ -108,6 +122,7 @@ class EngineeringOsTests(unittest.TestCase):
             errors = [f.message for f in eos.check_repository(target, strict=True) if f.level == "error"]
             self.assertFalse(any("secret-like filename" in message for message in errors))
 
+    @NEEDS_SYMLINKS
     def test_secret_named_symlink_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "project"
@@ -135,6 +150,147 @@ class EngineeringOsTests(unittest.TestCase):
             actions = eos.initialize(target, "Example", no_git=True)
             self.assertTrue(any("skipped .claude/agents" in action for action in actions))
             self.assertEqual("custom", (target / ".claude/agents/mine.md").read_text())
+
+    def test_git_link_placeholders_are_replaced_by_working_adapters(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "project"
+            eos.copy_template(target)
+            (target / ".claude").mkdir()
+            (target / ".claude/skills").write_text("../skills", encoding="utf-8")
+            (target / ".claude/settings.json").write_text("../runtimes/claude/settings.json", encoding="utf-8")
+            eos.adapters(target)
+            self.assertTrue((target / ".claude/skills/engineering-review/SKILL.md").exists())
+            self.assertEqual(
+                (target / "runtimes/claude/settings.json").read_text(encoding="utf-8"),
+                (target / ".claude/settings.json").read_text(encoding="utf-8"),
+            )
+            self.assertTrue(all(a.startswith("verified") for a in eos.adapters(target)))
+
+    def test_adapters_in_symlinkless_checkout_keep_git_clean(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "project"
+            eos.copy_template(target)
+            git_commit_all(target)
+            links = {".claude/skills": "../skills", ".claude/settings.json": "../runtimes/claude/settings.json"}
+            for label, link in links.items():
+                # Record a symlink in Git and write the placeholder a symlinkless checkout gets.
+                blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=target, input=link,
+                                      text=True, capture_output=True, check=True).stdout.strip()
+                subprocess.run(["git", "update-index", "--add", "--cacheinfo", f"120000,{blob},{label}"],
+                               cwd=target, check=True)
+                (target / label).parent.mkdir(exist_ok=True)
+                (target / label).write_text(link, encoding="utf-8")
+            subprocess.run(["git", "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "links"],
+                           cwd=target, check=True)
+            eos.adapters(target)
+            self.assertTrue((target / ".claude/skills/engineering-review/SKILL.md").exists())
+            status = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=target, text=True,
+                                    capture_output=True, check=True).stdout
+            self.assertNotIn(".claude/", status)
+            staged = subprocess.run(["git", "add", "-n", "-A"], cwd=target, text=True,
+                                    capture_output=True, check=True).stdout
+            self.assertNotIn(".claude/", staged)
+            # A copy left behind by an older canonical file is refreshed, not kept.
+            (target / "runtimes/claude/settings.json").write_text('{"hooks": {}}\n', encoding="utf-8")
+            with mock.patch.object(Path, "symlink_to", side_effect=OSError("no privilege")):
+                settings = target / ".claude/settings.json"
+                if settings.is_symlink():
+                    settings.unlink()
+                    settings.write_text("{}", encoding="utf-8")
+                action = eos.create_adapter(target, ".claude", "runtimes/claude/settings.json", required=False)
+            self.assertIn("copied", action)
+            self.assertEqual('{"hooks": {}}\n', (target / ".claude/settings.json").read_text(encoding="utf-8"))
+
+    def test_project_owned_link_to_another_target_is_not_replaced(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "project"
+            eos.copy_template(target)
+            git_commit_all(target)
+            blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=target, input="../my-skills",
+                                  text=True, capture_output=True, check=True).stdout.strip()
+            subprocess.run(["git", "update-index", "--add", "--cacheinfo", f"120000,{blob},.claude/skills"],
+                           cwd=target, check=True)
+            (target / ".claude").mkdir()
+            (target / ".claude/skills").write_text("../my-skills", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Refusing to replace"):
+                eos.adapters(target)
+            self.assertEqual("../my-skills", (target / ".claude/skills").read_text(encoding="utf-8"))
+
+    def test_placeholder_is_restored_when_fallback_fails(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "project"
+            eos.copy_template(target)
+            (target / ".claude").mkdir()
+            settings = target / ".claude/settings.json"
+            settings.write_text("../runtimes/claude/settings.json", encoding="utf-8")
+            with mock.patch.object(Path, "symlink_to", side_effect=OSError("no privilege")), \
+                    mock.patch.object(eos.shutil, "copy2", side_effect=OSError("disk full")):
+                action = eos.create_adapter(target, ".claude", "runtimes/claude/settings.json", required=False)
+            self.assertIn("skipped", action)
+            self.assertEqual("../runtimes/claude/settings.json", settings.read_text(encoding="utf-8"))
+
+    def test_project_nested_in_parent_repository_keeps_adapters_out_of_commits(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary) / "parent"
+            parent.mkdir()
+            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=parent, check=True)
+            target = parent / "sub"
+            eos.copy_template(target)
+            eos.initialize(target, "Example", no_git=True)
+            staged = subprocess.run(["git", "add", "-n", "-A"], cwd=parent, text=True,
+                                    capture_output=True, check=True).stdout
+            self.assertNotIn("sub/.claude/skills/", staged)
+            self.assertNotIn("sub/.agents/skills/", staged)
+
+    def test_non_ascii_nested_project_keeps_adapters_out_of_commits(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary) / "parent"
+            parent.mkdir()
+            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=parent, check=True)
+            target = parent / "Gr\u00f6 \u00c1pp"
+            eos.copy_template(target)
+            eos.initialize(target, "Example", no_git=True)
+            staged = subprocess.run(["git", "-c", "core.quotePath=false", "add", "-n", "-A"], cwd=parent,
+                                    capture_output=True, encoding="utf-8", check=True).stdout
+            self.assertNotIn(".claude/skills/", staged)
+            self.assertNotIn(".agents/skills/", staged)
+
+    def test_tracked_links_in_nested_project_are_recognised(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary) / "mono"
+            target = parent / "sub"
+            eos.copy_template(target)
+            git_commit_all(parent)
+            blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=parent, input="../skills",
+                                  text=True, capture_output=True, check=True).stdout.strip()
+            subprocess.run(["git", "update-index", "--add", "--cacheinfo", f"120000,{blob},sub/.claude/skills"],
+                           cwd=parent, check=True)
+            self.assertTrue(eos.git_tracks_as_link(target, ".claude/skills", "../skills"))
+            self.assertFalse(eos.git_tracks_as_link(target, ".claude/skills", "../other"))
+
+    def test_new_project_git_repository_keeps_adapters_out_of_commits(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "project"
+            eos.copy_template(target)
+            eos.initialize(target, "Example", no_git=False)
+            if not (target / ".git").exists():
+                self.skipTest("git unavailable")
+            staged = subprocess.run(["git", "add", "-n", "-A"], cwd=target, text=True,
+                                    capture_output=True, check=True).stdout
+            self.assertNotIn(".claude/skills/", staged)
+            self.assertNotIn(".agents/skills/", staged)
+
+    def test_file_adapter_is_copied_when_symlinks_fail(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "project"
+            eos.copy_template(target)
+            with mock.patch.object(Path, "symlink_to", side_effect=OSError("no privilege")):
+                action = eos.create_adapter(target, ".claude", "runtimes/claude/settings.json", required=False)
+            self.assertIn("copied .claude/settings.json", action)
+            self.assertFalse((target / ".claude/settings.json").is_symlink())
+            self.assertIn("verified", eos.create_adapter(target, ".claude", "runtimes/claude/settings.json", required=False))
+            (target / ".claude/settings.json").write_text("{}", encoding="utf-8")
+            self.assertIn("skipped", eos.create_adapter(target, ".claude", "runtimes/claude/settings.json", required=False))
 
     def test_common_live_secrets_are_detected(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -200,6 +356,7 @@ class EngineeringOsTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Commit or stash"):
                 eos.apply_update(project, candidate)
 
+    @NEEDS_SYMLINKS
     def test_update_preserves_project_files_and_refuses_downgrade(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary) / "project"
