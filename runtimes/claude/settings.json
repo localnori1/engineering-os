@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "test ! -f \"$CLAUDE_PROJECT_DIR/runtimes/claude/hooks/review_gate.py\" || python3 \"$CLAUDE_PROJECT_DIR/runtimes/claude/hooks/review_gate.py\" || true",
+            "command": "G=\"$CLAUDE_PROJECT_DIR/runtimes/claude/hooks/review_gate.py\"; test -f \"$G\" || exit 0; for p in python3 python 'py -3'; do if $p -c 'import sys; sys.exit(sys.version_info < (3, 9))' </dev/null >/dev/null 2>&1; then $p \"$G\" || true; exit 0; fi; done",
             "timeout": 30,
             "statusMessage": "Checking for independent review"
           }

@@ -1,4 +1,7 @@
 import importlib.util
+import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -298,6 +301,39 @@ class EngineeringOsTests(unittest.TestCase):
             self.assertIn("verified", eos.create_adapter(target, ".claude", "runtimes/claude/settings.json", required=False))
             (target / ".claude/settings.json").write_text("{}", encoding="utf-8")
             self.assertIn("skipped", eos.create_adapter(target, ".claude", "runtimes/claude/settings.json", required=False))
+
+    @unittest.skipUnless(shutil.which("sh"), "POSIX shell unavailable")
+    def test_stop_hook_finds_a_working_python_and_passes_the_gate_through(self):
+        settings = json.loads((Path(__file__).resolve().parents[1] / "runtimes/claude/settings.json").read_text(encoding="utf-8"))
+        command = settings["hooks"]["Stop"][0]["hooks"][0]["command"]
+        with tempfile.TemporaryDirectory() as temporary:
+            gate = Path(temporary) / "runtimes/claude/hooks/review_gate.py"
+            gate.parent.mkdir(parents=True)
+            # Echo stdin back so the test proves the hook input reaches the gate.
+            gate.write_text("import sys; print('gate:' + sys.stdin.read())", encoding="utf-8")
+            env = dict(os.environ, CLAUDE_PROJECT_DIR=temporary)
+            result = subprocess.run(["sh", "-c", command], input="payload", env=env,
+                                    capture_output=True, text=True)
+            self.assertEqual(0, result.returncode)
+            self.assertIn("gate:payload", result.stdout)
+            gate.write_text("import sys; sys.exit(3)", encoding="utf-8")
+            failing = subprocess.run(["sh", "-c", command], input="", env=env, capture_output=True, text=True)
+            self.assertEqual(0, failing.returncode)  # the gate fails open
+            gate.unlink()
+            missing = subprocess.run(["sh", "-c", command], input="", env=env, capture_output=True, text=True)
+            self.assertEqual(0, missing.returncode)
+
+    @unittest.skipUnless(shutil.which("sh"), "POSIX shell unavailable")
+    def test_pre_commit_hook_runs_the_strict_check(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "project"
+            eos.copy_template(target)
+            eos.initialize(target, "Example", no_git=False)
+            if not (target / ".git").exists():
+                self.skipTest("git unavailable")
+            result = subprocess.run(["sh", ".githooks/pre-commit"], cwd=target, capture_output=True, text=True)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn("Check complete", result.stdout)
 
     def test_common_live_secrets_are_detected(self):
         with tempfile.TemporaryDirectory() as temporary:
