@@ -148,50 +148,144 @@ def same_target(link: Path, target: Path) -> bool:
         return False
 
 
+def is_link_placeholder(path: Path, relative_target: str) -> bool:
+    """True for the plain file Git writes in place of a symlink when symlinks are off
+    (the Windows default): its whole content is the link target."""
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 512:
+        return False
+    try:
+        content = path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return False
+    return content == Path(relative_target).as_posix()
+
+
+def is_identical_copy(path: Path, canonical: Path) -> bool:
+    return (
+        path.is_file() and not path.is_symlink() and canonical.is_file()
+        and file_digest(path) == file_digest(canonical)
+    )
+
+
+def git_quiet(root: Path, *args: str) -> Optional[subprocess.CompletedProcess]:
+    """Run git if available; None when git is missing."""
+    try:
+        # Git writes UTF-8; the Windows default code page would garble non-ASCII paths.
+        return subprocess.run(
+            ["git", *args], cwd=str(root), capture_output=True, encoding="utf-8", errors="replace"
+        )
+    except OSError:
+        return None
+
+
+def git_tracks_as_link(root: Path, label: str, relative_target: str) -> bool:
+    """True when Git records exactly this OS adapter symlink at label."""
+    result = git_quiet(root, "ls-files", "-s", "--", label)
+    if not (result and result.returncode == 0 and result.stdout.startswith("120000 ")):
+        return False
+    # `:./` resolves from this directory, which may sit below the repository root.
+    blob = git_quiet(root, "cat-file", "-p", ":./" + label)
+    return bool(blob and blob.returncode == 0 and blob.stdout.strip() == Path(relative_target).as_posix())
+
+
+def hide_local_stand_in(root: Path, label: str, relative_target: str, is_directory: bool) -> str:
+    """Keep a junction or copy that stands in for a tracked symlink out of Git."""
+    notes = []
+    if git_tracks_as_link(root, label, relative_target):
+        hidden = git_quiet(root, "update-index", "--skip-worktree", "--", label)
+        if hidden and hidden.returncode == 0:
+            notes.append("Git told to ignore the local stand-in")
+    if is_directory:
+        # Without this, `git add -A` would commit every file reached through the junction.
+        located = git_quiet(root, "rev-parse", "--git-path", "info/exclude")
+        prefix = git_quiet(root, "rev-parse", "--show-prefix")
+        if located and located.returncode == 0 and prefix and prefix.returncode == 0:
+            exclude = Path(located.stdout.strip())
+            exclude = exclude if exclude.is_absolute() else root / exclude
+            # Anchored at the enclosing repository's root, which may sit above this project.
+            line = f"/{prefix.stdout.strip()}{label}/"
+            try:
+                text = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
+                if line not in text.splitlines():
+                    exclude.parent.mkdir(parents=True, exist_ok=True)
+                    with exclude.open("a", encoding="utf-8") as handle:
+                        handle.write(("\n" if text and not text.endswith("\n") else "") + line + "\n")
+                notes.append("junction contents excluded from Git locally")
+            except (OSError, UnicodeDecodeError):
+                notes.append(f"could not update {exclude}; add {line} there so Git ignores the junction")
+    return "; " + "; ".join(notes) if notes else ""
+
+
 def create_adapter(
     root: Path, parent_name: str, canonical_rel: str = "skills", required: bool = True
 ) -> str:
     canonical = root / canonical_rel
     parent = root / parent_name
     adapter = parent / Path(canonical_rel).name
+    label = adapter.relative_to(root).as_posix()
+    relative_target = os.path.relpath(str(canonical), str(parent))
+    placeholder_text = None
     if adapter.exists() or adapter.is_symlink():
-        if same_target(adapter, canonical):
-            return f"verified {adapter.relative_to(root)}"
-        if not required:
+        if same_target(adapter, canonical) or is_identical_copy(adapter, canonical):
+            return f"verified {label}"
+        # Git writes a plain file in place of a symlink when symlinks are off (the
+        # Windows default); a stale copy of a tracked link is equally disposable.
+        if is_link_placeholder(adapter, relative_target) or (
+            adapter.is_file() and not adapter.is_symlink() and git_tracks_as_link(root, label, relative_target)
+        ):
+            placeholder_text = adapter.read_bytes()
+            adapter.unlink()
+        elif not required:
             # Optional runtime extras must never block adoption of a repository
             # that already has its own configuration at that path.
-            return f"skipped {adapter.relative_to(root)}: existing path kept; merge {canonical_rel} manually"
-        raise RuntimeError(
-            f"Refusing to replace conflicting adapter: {adapter}. "
-            "Move it explicitly, then rerun adapters."
-        )
+            return f"skipped {label}: existing path kept; merge {canonical_rel} manually"
+        else:
+            raise RuntimeError(
+                f"Refusing to replace conflicting adapter: {adapter}. "
+                "Move it explicitly, then rerun adapters."
+            )
     parent.mkdir(parents=True, exist_ok=True)
-    relative_target = os.path.relpath(str(canonical), str(parent))
     try:
         adapter.symlink_to(relative_target, target_is_directory=canonical.is_dir())
+        return f"created {label} -> {Path(relative_target).as_posix()}"
     except OSError as exc:
+        if canonical.is_file():
+            # A small config file: a copy works everywhere and is refreshed while Git tracks a link here.
+            try:
+                shutil.copy2(canonical, adapter)
+                return f"copied {label} from {canonical_rel} (symlinks unavailable)" + hide_local_stand_in(
+                    root, label, relative_target, False
+                )
+            except OSError as copy_exc:
+                failure = f"Could not copy {canonical} to {adapter}: {copy_exc}"
+        elif os.name == "nt":
+            # Directory junctions need no special Windows privilege.
+            result = run(["cmd", "/c", "mklink", "/J", str(adapter), str(canonical)], root)
+            if result.returncode == 0:
+                return f"created {label} -> {canonical_rel} (junction)" + hide_local_stand_in(
+                    root, label, relative_target, True
+                )
+            failure = f"Could not create Windows junction {adapter}: {result.stderr.strip()}"
+        else:
+            failure = f"Could not create {adapter}: {exc}. Configure the runtime to use {canonical}."
+        if placeholder_text is not None:
+            adapter.write_bytes(placeholder_text)
         if not required:
-            return f"skipped {adapter.relative_to(root)}: {exc}; copy {canonical_rel} manually"
-        if os.name != "nt":
-            raise RuntimeError(
-                f"Could not create {adapter}: {exc}. Configure the runtime to use {canonical}."
-            ) from exc
-        result = run(
-            ["cmd", "/c", "mklink", "/J", str(adapter), str(canonical)], root
-        )
-        if result.returncode != 0:
-            raise RuntimeError(
-                f"Could not create Windows junction {adapter}: {result.stderr.strip()}"
-            ) from exc
-    return f"created {adapter.relative_to(root)} -> {relative_target}"
+            return f"skipped {label}: {failure}; copy {canonical_rel} manually"
+        raise RuntimeError(failure) from exc
+
+
+ADAPTER_DIRS = ((".agents", "skills"), (".claude", "skills"), (".claude", "runtimes/claude/agents"))
 
 
 def adapters(root: Path) -> List[str]:
     if not (root / "skills").is_dir():
         raise RuntimeError(f"Canonical skills directory is missing: {root / 'skills'}")
-    actions = [create_adapter(root, ".agents"), create_adapter(root, ".claude")]
-    if (root / "runtimes/claude/agents").is_dir():
-        actions.append(create_adapter(root, ".claude", "runtimes/claude/agents", required=False))
+    actions = []
+    for parent_name, canonical_rel in ADAPTER_DIRS:
+        required = canonical_rel == "skills"
+        if required or (root / canonical_rel).is_dir():
+            actions.append(create_adapter(root, parent_name, canonical_rel, required=required))
     if (root / "runtimes/claude/settings.json").is_file():
         actions.append(create_adapter(root, ".claude", "runtimes/claude/settings.json", required=False))
     return actions
@@ -230,6 +324,15 @@ def initialize(root: Path, name: str, no_git: bool) -> List[str]:
         result = run(["git", "init", "-b", "main"], root)
         if result.returncode == 0:
             actions.append("initialized Git repository on main (no commit created)")
+            # Junctions made above predate the repository; keep their contents out of commits.
+            for parent_name, canonical_rel in ADAPTER_DIRS:
+                adapter = root / parent_name / Path(canonical_rel).name
+                if adapter.is_dir() and not adapter.is_symlink() and same_target(adapter, root / canonical_rel):
+                    label = adapter.relative_to(root).as_posix()
+                    relative_target = os.path.relpath(str(root / canonical_rel), str(root / parent_name))
+                    note = hide_local_stand_in(root, label, relative_target, True)
+                    if note:
+                        actions.append(f"{label}:{note[1:]}")
         else:
             actions.append(f"warning: Git initialization failed: {result.stderr.strip()}")
     return actions
@@ -531,10 +634,11 @@ def check_repository(root: Path, strict: bool) -> List[Finding]:
     for adapter in (root / ".agents/skills", root / ".claude/skills"):
         if adapter.exists() or adapter.is_symlink():
             if not same_target(adapter, skills_dir):
-                findings.append(Finding("error", f"adapter does not target canonical skills: {adapter.relative_to(root)}"))
+                hint = "; run adapters" if is_link_placeholder(adapter, "../skills") else ""
+                findings.append(Finding("error", f"adapter does not target canonical skills: {adapter.relative_to(root).as_posix()}{hint}"))
         else:
             level = "error" if strict and (root / "docs/project/PROJECT.md").exists() else "warning"
-            findings.append(Finding(level, f"runtime adapter absent: {adapter.relative_to(root)}; run adapters"))
+            findings.append(Finding(level, f"runtime adapter absent: {adapter.relative_to(root).as_posix()}; run adapters"))
     handoff = root / "docs/handoffs/CURRENT.md"
     if handoff.exists():
         findings.extend(check_handoff(handoff, strict))
