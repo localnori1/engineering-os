@@ -171,7 +171,12 @@ class EngineeringOsTests(unittest.TestCase):
             target = Path(temporary) / "project"
             eos.copy_template(target)
             git_commit_all(target)
-            links = {".claude/skills": "../skills", ".claude/settings.json": "../runtimes/claude/settings.json"}
+            links = {
+                ".agents/skills": "../skills",
+                ".claude/skills": "../skills",
+                ".claude/agents": "../runtimes/claude/agents",
+                ".claude/settings.json": "../runtimes/claude/settings.json",
+            }
             for label, link in links.items():
                 # Record a symlink in Git and write the placeholder a symlinkless checkout gets.
                 blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=target, input=link,
@@ -187,9 +192,11 @@ class EngineeringOsTests(unittest.TestCase):
             status = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=target, text=True,
                                     capture_output=True, check=True).stdout
             self.assertNotIn(".claude/", status)
+            self.assertNotIn(".agents/", status)
             staged = subprocess.run(["git", "add", "-n", "-A"], cwd=target, text=True,
                                     capture_output=True, check=True).stdout
             self.assertNotIn(".claude/", staged)
+            self.assertNotIn(".agents/", staged)
             # A copy left behind by an older canonical file is refreshed, not kept.
             (target / "runtimes/claude/settings.json").write_text('{"hooks": {}}\n', encoding="utf-8")
             with mock.patch.object(Path, "symlink_to", side_effect=OSError("no privilege")):
