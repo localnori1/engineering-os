@@ -86,7 +86,14 @@ Directory symlinks are the cleanest no-duplication bridge on macOS/Linux and in
 Git-aware Windows environments. When symlinks are unavailable, `adapters`
 creates directory junctions on Windows where possible; if the host forbids both,
 it reports the exact manual configuration needed rather than copying skills and
-allowing drift.
+allowing drift. Only the small `.claude/settings.json` is copied, and it is
+refreshed while Git tracks the OS link at that path.
+
+A Windows clone without symlink privilege gets plain-text placeholders for the
+adapters. `check --strict` reports them; `adapters` replaces them, marks the
+tracked links skip-worktree, and excludes junction contents from Git locally so
+`git add -A` never commits duplicated skills. A pull that changes those links
+needs `git update-index --no-skip-worktree` on them first.
 
 Runtime behavior is verified through the shared, host-neutral protocol in
 [Runtime acceptance](ACCEPTANCE.md). Version comparison and copied-instance
